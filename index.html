@@ -1,0 +1,870 @@
+<!DOCTYPE html>
+<html lang="zh-Hant-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>HRV 訓練監控與決策模擬器</title>
+    <style>
+        :root {
+            --primary-blue: #2563eb;
+            --primary-dark: #1e40af;
+            --primary-light: #eff6ff;
+            
+            --intensity-high-bg: #fef2f2;
+            --intensity-high-text: #b91c1c;
+            --intensity-high-border: #fca5a5;
+
+            --intensity-mod-bg: #fff7ed;
+            --intensity-mod-text: #c2410c;
+            --intensity-mod-border: #fdba74;
+
+            --intensity-low-bg: #f0fdf4;
+            --intensity-low-text: #15803d;
+            --intensity-low-border: #86efac;
+
+            --bg-color: #f3f4f6;
+            --card-bg: #ffffff;
+            --text-main: #1f2937;
+            --text-sec: #6b7280;
+            
+            --shadow-sm: 0 1px 2px 0 rgba(0, 0, 0, 0.05);
+            --shadow-md: 0 4px 6px -1px rgba(0, 0, 0, 0.1), 0 2px 4px -1px rgba(0, 0, 0, 0.06);
+            --shadow-lg: 0 10px 15px -3px rgba(0, 0, 0, 0.1), 0 4px 6px -2px rgba(0, 0, 0, 0.05);
+            
+            --radius-md: 12px;
+            --radius-lg: 16px;
+            --radius-full: 9999px;
+        }
+
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+            font-family: "PingFang TC", "Microsoft JhengHei", "Heiti TC", sans-serif;
+        }
+
+        body {
+            background-color: var(--bg-color);
+            color: var(--text-main);
+            line-height: 1.6;
+            padding: 20px;
+            background-image: radial-gradient(#e5e7eb 1px, transparent 1px);
+            background-size: 24px 24px;
+        }
+
+        .container {
+            max-width: 800px;
+            margin: 0 auto;
+            background: rgba(255,255,255,0.8);
+            backdrop-filter: blur(10px);
+            padding: 30px;
+            border-radius: var(--radius-lg);
+            box-shadow: var(--shadow-lg);
+            border: 1px solid #ffffff;
+        }
+
+        /* Header */
+        header {
+            text-align: center;
+            margin-bottom: 30px;
+        }
+
+        h1 {
+            font-size: 1.8rem;
+            margin-bottom: 8px;
+            color: #111827;
+            font-weight: 800;
+            letter-spacing: -0.025em;
+        }
+
+        .subtitle {
+            color: var(--text-sec);
+            font-size: 1rem;
+            background: white;
+            display: inline-block;
+            padding: 4px 12px;
+            border-radius: var(--radius-full);
+            box-shadow: var(--shadow-sm);
+            border: 1px solid #e5e7eb;
+        }
+
+        /* Navigation Toggles */
+        .nav-wrapper {
+            background: #e5e7eb;
+            padding: 4px;
+            border-radius: var(--radius-full);
+            display: flex;
+            max-width: 400px;
+            margin: 0 auto 30px auto;
+            position: relative;
+        }
+
+        .toggle-btn {
+            flex: 1;
+            padding: 10px 20px;
+            border: none;
+            background: transparent;
+            color: var(--text-sec);
+            border-radius: var(--radius-full);
+            cursor: pointer;
+            font-weight: bold;
+            font-size: 0.95rem;
+            transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+            position: relative;
+            z-index: 2;
+        }
+
+        .toggle-btn.active {
+            color: var(--primary-blue);
+            background: white;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+        }
+
+        /* Sections */
+        .view-section {
+            display: none;
+            animation: slideUp 0.4s cubic-bezier(0.16, 1, 0.3, 1);
+        }
+
+        .view-section.active {
+            display: block;
+        }
+
+        @keyframes slideUp {
+            from { opacity: 0; transform: translateY(20px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+
+        /* Schedule Cards */
+        .schedule-card {
+            background: white;
+            margin-bottom: 20px;
+            padding: 20px;
+            border-radius: var(--radius-md);
+            box-shadow: var(--shadow-sm);
+            border: 1px solid #e5e7eb;
+            transition: transform 0.2s, box-shadow 0.2s;
+        }
+
+        .schedule-card:hover {
+            transform: translateY(-2px);
+            box-shadow: var(--shadow-md);
+        }
+
+        .schedule-card.high { border-left: 6px solid var(--intensity-high-text); background: linear-gradient(to right, var(--intensity-high-bg), white 30%); }
+        .schedule-card.mod { border-left: 6px solid var(--intensity-mod-text); background: linear-gradient(to right, var(--intensity-mod-bg), white 30%); }
+        .schedule-card.low { border-left: 6px solid var(--intensity-low-text); background: linear-gradient(to right, var(--intensity-low-bg), white 30%); }
+
+        .day-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 15px;
+            padding-bottom: 10px;
+            border-bottom: 1px dashed #e5e7eb;
+        }
+
+        .day-title { 
+            font-weight: 700; 
+            font-size: 1.15rem; 
+            color: var(--text-main);
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .intensity-tag {
+            font-size: 0.75rem;
+            padding: 4px 10px;
+            border-radius: var(--radius-full);
+            font-weight: 600;
+            text-transform: uppercase;
+            letter-spacing: 0.05em;
+        }
+
+        .tag-high { background: var(--intensity-high-bg); color: var(--intensity-high-text); border: 1px solid var(--intensity-high-border); }
+        .tag-mod { background: var(--intensity-mod-bg); color: var(--intensity-mod-text); border: 1px solid var(--intensity-mod-border); }
+        .tag-low { background: var(--intensity-low-bg); color: var(--intensity-low-text); border: 1px solid var(--intensity-low-border); }
+
+        ul.exercise-list {
+            list-style: none;
+        }
+
+        ul.exercise-list li {
+            margin-bottom: 10px;
+            font-size: 0.95rem;
+            position: relative;
+            padding-left: 20px;
+            color: #374151;
+        }
+
+        ul.exercise-list li::before {
+            content: "•";
+            color: #9ca3af;
+            position: absolute;
+            left: 0;
+            font-weight: bold;
+            font-size: 1.2em;
+            line-height: 1;
+        }
+
+        .sub-text {
+            display: block;
+            font-size: 0.85rem;
+            color: #6b7280;
+            margin-top: 2px;
+            font-weight: 500;
+        }
+
+        /* Simulator Dashboard */
+        .sim-dashboard {
+            background: white;
+            border-radius: var(--radius-md);
+            padding: 20px;
+            border: 1px solid #e5e7eb;
+            box-shadow: var(--shadow-sm);
+            margin-bottom: 25px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            position: relative;
+            overflow: hidden;
+        }
+
+        .sim-dashboard::before {
+            content: "";
+            position: absolute;
+            top: 0; left: 0; right: 0; height: 4px;
+            background: linear-gradient(to right, var(--primary-blue), #60a5fa);
+        }
+
+        .day-tracker {
+            font-size: 1.5rem;
+            font-weight: 800;
+            color: var(--text-main);
+            margin-bottom: 10px;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+
+        .status-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 15px;
+            width: 100%;
+            margin-top: 10px;
+        }
+
+        .stat-item {
+            background: var(--bg-color);
+            padding: 10px;
+            border-radius: 8px;
+            text-align: center;
+        }
+
+        .stat-label { font-size: 0.8rem; color: var(--text-sec); margin-bottom: 4px; }
+        .stat-value { font-weight: bold; color: var(--primary-blue); font-size: 1.1rem; }
+        .stat-alert { color: var(--intensity-high-text); }
+
+        /* Input Controls */
+        .input-label {
+            text-align: center;
+            margin-bottom: 15px;
+            font-weight: 600;
+            color: var(--text-main);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 8px;
+        }
+
+        .hrv-controls {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 20px;
+            margin-bottom: 30px;
+        }
+
+        .hrv-btn {
+            padding: 20px;
+            border: none;
+            border-radius: var(--radius-md);
+            cursor: pointer;
+            transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            box-shadow: var(--shadow-sm);
+            position: relative;
+            overflow: hidden;
+        }
+
+        .hrv-btn:hover {
+            transform: translateY(-4px);
+            box-shadow: var(--shadow-md);
+        }
+
+        .hrv-btn:active { transform: scale(0.98); }
+
+        .btn-plus {
+            background: linear-gradient(135deg, #f0fdf4 0%, #dcfce7 100%);
+            color: #166534;
+            border: 2px solid #86efac;
+        }
+
+        .btn-minus {
+            background: linear-gradient(135deg, #fef2f2 0%, #fee2e2 100%);
+            color: #991b1b;
+            border: 2px solid #fca5a5;
+        }
+
+        .hrv-btn strong { font-size: 1.1rem; margin-bottom: 6px; display: block; }
+        .hrv-btn span { font-size: 0.9rem; opacity: 0.8; }
+        .btn-icon { font-size: 2rem; margin-bottom: 8px; }
+
+        /* Result Box */
+        .result-box {
+            border-radius: var(--radius-md);
+            padding: 25px;
+            margin-top: 20px;
+            background: white;
+            box-shadow: var(--shadow-lg);
+            border: 1px solid #e5e7eb;
+            animation: popIn 0.3s cubic-bezier(0.16, 1, 0.3, 1);
+            position: relative;
+        }
+
+        @keyframes popIn {
+            from { opacity: 0; transform: scale(0.95); }
+            to { opacity: 1; transform: scale(1); }
+        }
+
+        .result-header {
+            display: flex;
+            flex-direction: column;
+            align-items: flex-start;
+            margin-bottom: 20px;
+            padding-bottom: 15px;
+            border-bottom: 1px solid #e5e7eb;
+        }
+
+        .decision-badge {
+            padding: 6px 14px;
+            border-radius: var(--radius-full);
+            color: white;
+            font-weight: bold;
+            font-size: 0.85rem;
+            margin-bottom: 10px;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+        }
+
+        #res-title {
+            font-size: 1.4rem;
+            font-weight: 700;
+            color: #111827;
+        }
+
+        .downgrade-alert {
+            background-color: #fff7ed;
+            border: 1px solid #fdba74;
+            border-left: 5px solid #f97316;
+            padding: 15px;
+            border-radius: 8px;
+            margin-top: 20px;
+            font-size: 0.95rem;
+            color: #9a3412;
+            display: flex;
+            align-items: flex-start;
+            gap: 10px;
+        }
+
+        .science-block {
+            margin-top: 50px;
+            padding: 25px;
+            background: white;
+            border-radius: var(--radius-md);
+            border: 1px solid #e5e7eb;
+        }
+
+        .science-block h3 {
+            color: var(--primary-blue);
+            margin-bottom: 20px;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            font-size: 1.2rem;
+        }
+
+        .next-btn {
+            width: 100%;
+            padding: 16px;
+            background: #1f2937;
+            color: white;
+            border: none;
+            border-radius: var(--radius-md);
+            font-size: 1.1rem;
+            font-weight: 600;
+            margin-top: 25px;
+            cursor: pointer;
+            transition: background 0.2s;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .next-btn:hover { background: #111827; }
+        
+        .hidden { display: none; }
+
+        @media (max-width: 600px) {
+            .container { padding: 15px; }
+            .hrv-controls { grid-template-columns: 1fr; }
+            .status-grid { grid-template-columns: 1fr; }
+            .toggle-btn { padding: 8px 12px; font-size: 0.9rem; }
+        }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <header>
+        <h1>🎯 HRV 訓練監控模擬器</h1>
+        <p class="subtitle">比較「固定基準課表」與「科學化 HRV 自動調整」之差異</p>
+    </header>
+
+    <div class="nav-wrapper">
+        <button class="toggle-btn active" onclick="switchView('fixed')">📅 固定基準課表</button>
+        <button class="toggle-btn" onclick="switchView('sim')">⚡ 依 HRV 自動調整</button>
+    </div>
+
+    <!-- FIXED SCHEDULE VIEW -->
+    <section id="view-fixed" class="view-section active">
+        <h2 style="margin-bottom: 20px; text-align:center; color:#374151; font-size:1.2rem;">
+            固定循環週計畫 (無論生理狀態)
+        </h2>
+        <div id="fixed-list">
+            <!-- Populated by JS -->
+        </div>
+    </section>
+
+    <!-- SIMULATOR VIEW -->
+    <section id="view-sim" class="view-section">
+        <div class="sim-dashboard">
+            <div class="day-tracker" id="sim-day-display">
+                <span>📆</span> 第 1 天
+            </div>
+            <div class="status-grid">
+                <div class="stat-item">
+                    <div class="stat-label">連續訓練日數</div>
+                    <div class="stat-value" id="stat-continuous">0 天</div>
+                </div>
+                <div class="stat-item">
+                    <div class="stat-label">連續高強度日數</div>
+                    <div class="stat-value" id="stat-high">0 天</div>
+                </div>
+            </div>
+        </div>
+
+        <div class="input-label">
+            <span>☀️</span> 請選擇今日晨間 HRV 狀態：
+        </div>
+        
+        <div class="hrv-controls" id="input-area">
+            <button class="hrv-btn btn-plus" onclick="processDay('high')">
+                <div class="btn-icon">🔋</div>
+                <strong>正常／提升</strong>
+                <span>(HRV＋ 狀態良好)</span>
+            </button>
+            <button class="hrv-btn btn-minus" onclick="processDay('low')">
+                <div class="btn-icon">⚠️</div>
+                <strong>下降／疲勞</strong>
+                <span>(HRV− 壓力過高)</span>
+            </button>
+        </div>
+
+        <!-- Result Display -->
+        <div id="result-area" class="result-box hidden">
+            <div class="result-header">
+                <span class="decision-badge" id="res-badge">訓練決策</span>
+                <h3 id="res-title">Day Title</h3>
+            </div>
+            
+            <div id="res-content">
+                <!-- Exercise content goes here -->
+            </div>
+
+            <div id="res-downgrade-info" class="downgrade-alert hidden">
+                <!-- Downgrade explanation populated by JS -->
+            </div>
+
+            <button class="next-btn" onclick="advanceDay()">
+                進入下一天 (Next Day) ➡️
+            </button>
+        </div>
+
+        <!-- Science Education Block -->
+        <div class="science-block">
+            <h3>🔬 HRV 訓練科學原理</h3>
+            <div class="science-content">
+                <p><strong>為什麼 HRV 能決定訓練準備度？</strong><br>
+                心率變異度 (HRV) 反映自律神經系統的平衡狀態：</p>
+                
+                <ul style="list-style: none; margin-left: 0;">
+                    <li style="margin-bottom: 15px; background: #f0fdf4; padding: 15px; border-radius: 8px; border-left: 4px solid #16a34a;">
+                        <strong style="color: #15803d; font-size: 1.05rem;">🟢 HRV＋（高）：REST & DIGEST</strong><br>
+                        代表副交感神經運作良好，身體處於「休息與消化」模式。顯示壓力調節能力優秀、能量補充充分，適合承受高強度訓練。
+                    </li>
+                    <li style="background: #fef2f2; padding: 15px; border-radius: 8px; border-left: 4px solid #dc2626;">
+                        <strong style="color: #b91c1c; font-size: 1.05rem;">🔴 HRV−（低）：FIGHT OR FLIGHT</strong><br>
+                        代表交感神經過度主導，身體接近「戰或逃」模式。顯示生理負荷累積、睡眠不足或免疫指標下降。此時強練易導致過度疲勞或受傷。
+                    </li>
+                </ul>
+
+                <p style="margin-top: 20px;"><strong>📉 降階 (Downgrade) 的目的：</strong><br>
+                降低強度並非退縮，而是避免過早推進造成「恢復赤字」，減少皮質醇累積，確保長期進步。</p>
+            </div>
+        </div>
+    </section>
+</div>
+
+<script>
+    // --- DATA ---
+    // Added Icons/Emojis to titles for decorations
+    const trainingPlan = [
+        {
+            day: 1,
+            baseTitle: "推 (重訓日) 💪",
+            type: "heavy",
+            content_heavy: `
+                <li><strong>主要動作：</strong>平板臥推 (Bench Press) <span class="sub-text">70-85% 4-8 reps</span></li>
+                <li><strong>次要動作：</strong>坐姿肩上推舉 (Seated Press) <span class="sub-text">70-85% 4-8 reps</span></li>
+                <li><strong>輔助訓練：</strong>上斜啞鈴飛鳥 (Incline Fly) <span class="sub-text">60-70% 8-12 reps</span></li>
+                <li>三頭肌繩索下壓 (Rope Pushdown)</li>
+                <li>彈力帶肩外旋 (Band External Rotation)</li>
+                <li>面拉 (Face Pull)</li>`,
+            content_mod: `
+                <li><strong>主要動作 (降階)：</strong>啞鈴平板臥推 🧱 <span class="sub-text">60-70% 1RM, 專注離心控制</span></li>
+                <li><strong>次要動作 (降階)：</strong>啞鈴肩推 <span class="sub-text">60-70% 1RM</span></li>
+                <li><strong>輔助訓練：</strong>上斜啞鈴飛鳥 (保留)</li>
+                <li><strong>調整：</strong>移除三頭肌孤立動作，增加肩胛穩定 (Y-T-W)</li>
+                <li><strong>總量減少：</strong>總訓練時間控制在 50 分鐘內</li>`,
+            content_low: `
+                <li><strong>主要動作 (輕量)：</strong>伏地挺身或上斜伏地挺身 🧘 <span class="sub-text">自體重量, 慢速控制</span></li>
+                <li><strong>次要動作：</strong>彈力帶肩推或壁式伏地挺身</li>
+                <li><strong>輔助與恢復：</strong>胸大肌伸展 (Pec Stretch)</li>
+                <li><strong>活動度：</strong>胸椎活動度 (Thoracic Extension)</li>
+                <li><strong>重點：</strong>僅進行技術與活動度，不追求力竭 (20-30 分鐘)</li>`
+        },
+        {
+            day: 2,
+            baseTitle: "拉 (重訓日) 🧗",
+            type: "heavy",
+            content_heavy: `
+                <li><strong>主要動作：</strong>彎腰槓鈴划船 (Barbell Row) <span class="sub-text">70-85% 4-8 reps</span></li>
+                <li>高位下拉／引體向上 (Pull-up) <span class="sub-text">70-85% 4-8 reps</span></li>
+                <li><strong>次要動作：</strong>坐姿滑輪划船 (Cable Row)</li>
+                <li><strong>輔助訓練：</strong>後三角飛鳥 (Rear-Delt Fly)</li>
+                <li>下巴收縮穩定 (Chin-Tuck)</li>
+                <li>俯臥 Y-T-W 肩胛穩定</li>`,
+            content_mod: `
+                <li><strong>主要動作 (降階)：</strong>坐姿滑輪划船 🚣 <span class="sub-text">取代槓鈴, 減輕下背負擔 (60-70%)</span></li>
+                <li>高位下拉 (保留, 中等重量)</li>
+                <li><strong>調整：</strong>減少一項划船動作，總量減少 20-30%</li>
+                <li><strong>輔助：</strong>專注於面拉 (Face Pull) 與肩外旋</li>
+                <li><strong>重點：</strong>3-4秒離心收縮，脊柱中立</li>`,
+            content_low: `
+                <li><strong>主要動作 (輕量)：</strong>彈力帶划船 (Band Row) 🎗️ <span class="sub-text">輕阻力, 高反覆</span></li>
+                <li><strong>活動度：</strong>彈力帶拉開 (Band Pull-apart)</li>
+                <li><strong>穩定性：</strong>俯臥 Y-T-W (自體重量)</li>
+                <li><strong>重點：</strong>肩胛動作控制優於重量 (25-30 分鐘)</li>`
+        },
+        {
+            day: 3,
+            baseTitle: "腿 (重訓日) 🦵",
+            type: "heavy",
+            content_heavy: `
+                <li><strong>主要動作：</strong>槓鈴深蹲 (Barbell Squat) <span class="sub-text">70-85% 4-8 reps</span></li>
+                <li>臀推 (Hip Thrust) <span class="sub-text">70-85% 4-8 reps</span></li>
+                <li><strong>次要動作：</strong>腿舉 (Leg Press)</li>
+                <li><strong>輔助訓練：</strong>羅馬尼亞硬舉 (RDL)</li>
+                <li>提踵 (Calf Raise)</li>
+                <li>髖外展彈力帶 (Hip Abduction)</li>`,
+            content_mod: `
+                <li><strong>主要動作 (降階)：</strong>機械腿推 (Leg Press) 🦿 <span class="sub-text">取代背槓深蹲 (60-70%)</span></li>
+                <li><strong>次要動作：</strong>單腿硬舉 (輕量) 取代大重量 RDL</li>
+                <li><strong>調整：</strong>減少一項大重量動作，總量減少 20-30%</li>
+                <li><strong>輔助：</strong>加強髖關節活動度與臀中肌啟動</li>`,
+            content_low: `
+                <li><strong>主要動作 (輕量)：</strong>自體重量深蹲 🧘 <span class="sub-text">專注動作模式</span></li>
+                <li><strong>單邊控制：</strong>階梯踏步 (Step-down) <span class="sub-text">專注膝蓋穩定</span></li>
+                <li><strong>啟動：</strong>蚌殼式 (Clamshells) 與 側臥抬腿</li>
+                <li><strong>重點：</strong>動作模式再訓練，避免神經疲勞 (20-30 分鐘)</li>`
+        },
+        {
+            day: 4,
+            baseTitle: "推 (中等強度) 🤸",
+            type: "moderate",
+            content_heavy: `
+                <li><strong>主要動作：</strong>上斜臥推 (Incline Press) <span class="sub-text">60-70% 8-12 reps</span></li>
+                <li><strong>次要動作：</strong>啞鈴肩推 (DB Shoulder Press)</li>
+                <li>滑輪胸飛鳥 (Cable Fly)</li>
+                <li><strong>輔助訓練：</strong>仰臥臂屈伸 (Skull Crusher)</li>
+                <li>彈力帶肩外旋 (Band ER)</li>
+                <li>放鬆：胸大肌伸展 (Light)</li>`,
+            content_mod: `
+                <li><strong>主要動作：</strong>上斜臥推 (保留) <span class="sub-text">維持 60-70%</span></li>
+                <li><strong>次要動作：</strong>啞鈴肩推 (保留)</li>
+                <li><strong>輔助：</strong>滑輪飛鳥</li>
+                <li>(此日原為中強度，若 HRV+ 則維持原計畫)</li>`,
+            content_low: `
+                <li><strong>主要動作 (降階)：</strong>伏地挺身 (Incline Push-up) <span class="sub-text">≤ 50% 強度</span></li>
+                <li><strong>調整：</strong>移除所有三頭肌孤立動作</li>
+                <li><strong>活動度：</strong>胸椎伸展與肩關節活動度</li>
+                <li><strong>重點：</strong>慢速離心，僅做技術練習 (20-30 分鐘)</li>`
+        },
+        {
+            day: 5,
+            baseTitle: "拉 (中等強度) 🚣",
+            type: "moderate",
+            content_heavy: `
+                <li><strong>主要動作：</strong>坐姿划船 (Seated Row) <span class="sub-text">60-70% 8-12 reps</span></li>
+                <li>高位下拉 (Lat Pulldown)</li>
+                <li><strong>次要動作：</strong>後三角飛鳥 (Rear-Delt Fly)</li>
+                <li><strong>輔助訓練：</strong>槌式彎舉 (Hammer Curl)</li>
+                <li>面拉 (Face Pull)</li>
+                <li>肩胛下壓訓練 (Scapular Depression)</li>`,
+            content_mod: `
+                <li><strong>主要動作：</strong>坐姿划船 (保留)</li>
+                <li>高位下拉 (保留)</li>
+                <li>(此日原為中強度，若 HRV+ 則維持原計畫)</li>`,
+            content_low: `
+                <li><strong>主要動作 (降階)：</strong>彈力帶面拉 (Band Face Pull) 🎗️</li>
+                <li><strong>次要：</strong>直臂下拉 (輕量, 專注背闊肌感受)</li>
+                <li><strong>調整：</strong>移除二頭肌訓練，僅保留肩胛控制</li>
+                <li><strong>重點：</strong>神經控制優於肌肥大 (25-30 分鐘)</li>`
+        },
+        {
+            day: 6,
+            baseTitle: "腿 (中等／略輕) 🏃",
+            type: "moderate",
+            content_heavy: `
+                <li><strong>主要動作：</strong>RDL 或 前蹲 (Front Squat) <span class="sub-text">60-70% 8-12 reps</span></li>
+                <li><strong>次要動作：</strong>保加利亞分腿蹲 (Bulgarian Split Squat)</li>
+                <li>腿部伸展訓練 (Leg Extension)</li>
+                <li><strong>輔助訓練：</strong>提踵 (Calf Raise)</li>
+                <li>臀中肌啟動 (Glute Med Activation)</li>`,
+            content_mod: `
+                <li><strong>主要動作：</strong>RDL 或 前蹲 (保留)</li>
+                <li>(此日原為中強度，若 HRV+ 則維持原計畫)</li>`,
+            content_low: `
+                <li><strong>主要動作 (降階)：</strong>徒手保加利亞分腿蹲 🦶 <span class="sub-text">不負重, 專注平衡</span></li>
+                <li><strong>次要：</strong>橋式 (Glute Bridge) <span class="sub-text">雙腳或單腳</span></li>
+                <li><strong>調整：</strong>移除所有大重量動作，改為活動度訓練</li>
+                <li><strong>重點：</strong>髖關節活動度流動 (Hip Flow) (20-30 分鐘)</li>`
+        },
+        {
+            day: 7,
+            baseTitle: "恢復日 🔋",
+            type: "rest",
+            content_heavy: `
+                <li>核心穩定訓練 (Plank, Bird-Dog, Dead Bug)</li>
+                <li>髖部活動度訓練流程 (Hip Mobility Flow)</li>
+                <li>輕鬆步行 (Light Walking) 🚶</li>`,
+            content_mod: `
+                <li>同上 (恢復日內容不變)</li>`,
+            content_low: `
+                <li>完全休息 🛌 (若極度疲勞) 或 僅做呼吸伸展</li>`
+        }
+    ];
+
+    // --- STATE VARIABLES ---
+    let currentDayIndex = 0; 
+    let consecutiveHighDays = 0;
+    let consecutiveRestDays = 0;
+    let continuousTrainingDays = 0;
+    let lastIntensity = 'rest'; 
+
+    // --- INIT ---
+    window.onload = function() {
+        renderFixedSchedule();
+    };
+
+    function switchView(viewId) {
+        document.querySelectorAll('.view-section').forEach(el => el.classList.remove('active'));
+        document.querySelectorAll('.toggle-btn').forEach(el => el.classList.remove('active'));
+        
+        document.getElementById(`view-${viewId}`).classList.add('active');
+        
+        const btns = document.querySelectorAll('.toggle-btn');
+        if(viewId === 'fixed') btns[0].classList.add('active');
+        else btns[1].classList.add('active');
+    }
+
+    // --- RENDER FIXED SCHEDULE ---
+    function renderFixedSchedule() {
+        const list = document.getElementById('fixed-list');
+        list.innerHTML = '';
+        
+        trainingPlan.forEach((day, index) => {
+            const card = document.createElement('div');
+            let colorClass = 'tag-mod';
+            let borderClass = 'mod';
+            
+            if (day.type === 'heavy') { colorClass = 'tag-high'; borderClass = 'high'; }
+            if (day.type === 'rest') { colorClass = 'tag-low'; borderClass = 'low'; }
+
+            card.className = `schedule-card ${borderClass}`;
+            card.innerHTML = `
+                <div class="day-header">
+                    <span class="day-title">${day.baseTitle}</span>
+                    <span class="intensity-tag ${colorClass}">${day.type.toUpperCase()}</span>
+                </div>
+                <ul class="exercise-list">
+                    ${day.content_heavy}
+                </ul>
+            `;
+            list.appendChild(card);
+        });
+    }
+
+    // --- SIMULATOR LOGIC ---
+    function processDay(hrvStatus) {
+        const todayPlan = trainingPlan[currentDayIndex];
+        let finalDecision = ""; 
+        let decisionText = "";
+        let contentHtml = "";
+        let downgradeText = "";
+        let showDowngrade = false;
+        let badgeColor = "";
+
+        if (continuousTrainingDays >= 9) {
+            finalDecision = 'rest';
+            decisionText = "強制休息日 (Mandatory Rest)";
+            downgradeText = "已連續訓練 9 天，為預防過度訓練，今日強制安排休息。";
+            showDowngrade = true;
+            contentHtml = trainingPlan[6].content_heavy; 
+        } else {
+            if (hrvStatus === 'high') { // HRV+
+                if (todayPlan.type === 'heavy' && consecutiveHighDays >= 2) {
+                    finalDecision = 'mod';
+                    decisionText = `調整為：${todayPlan.baseTitle.replace('(重訓日)', '(降階)')}`;
+                    downgradeText = "雖然 HRV 正常，但已連續 2 天高強度。為避免累積疲勞，今日強制降階 (Heavy → Moderate)。";
+                    showDowngrade = true;
+                    contentHtml = todayPlan.content_mod;
+                } else {
+                    if (todayPlan.type === 'rest') {
+                        finalDecision = 'rest';
+                        decisionText = "執行計畫：恢復日";
+                        contentHtml = todayPlan.content_heavy;
+                    } else if (todayPlan.type === 'heavy') {
+                        finalDecision = 'high';
+                        decisionText = `執行計畫：${todayPlan.baseTitle}`;
+                        contentHtml = todayPlan.content_heavy;
+                    } else {
+                        finalDecision = 'mod';
+                        decisionText = `執行計畫：${todayPlan.baseTitle}`;
+                        contentHtml = todayPlan.content_heavy;
+                    }
+                }
+            } else { // HRV- (Low)
+                if (todayPlan.type === 'heavy') {
+                    finalDecision = 'mod';
+                    decisionText = "降階訓練 (Heavy → Moderate)";
+                    downgradeText = "HRV 下降顯示生理壓力高。將大重量動作替換為機械/啞鈴，並減少訓練量。";
+                    showDowngrade = true;
+                    contentHtml = todayPlan.content_mod;
+                } else if (todayPlan.type === 'moderate') {
+                    finalDecision = 'low';
+                    decisionText = "降階訓練 (Moderate → Low)";
+                    downgradeText = "HRV 下降。今日避免中強度刺激，改為低強度技術、活動度或輕量訓練。";
+                    showDowngrade = true;
+                    contentHtml = todayPlan.content_low;
+                } else {
+                    finalDecision = 'rest';
+                    decisionText = "維持休息 (Rest)";
+                    downgradeText = "HRV 下降，請繼續休息或僅做呼吸伸展。";
+                    showDowngrade = true;
+                    contentHtml = todayPlan.content_low;
+                }
+            }
+        }
+
+        const resultBox = document.getElementById('result-area');
+        const badge = document.getElementById('res-badge');
+        const title = document.getElementById('res-title');
+        const content = document.getElementById('res-content');
+        const alertBox = document.getElementById('res-downgrade-info');
+        const inputArea = document.getElementById('input-area');
+
+        resultBox.classList.remove('hidden');
+        inputArea.style.pointerEvents = 'none';
+        inputArea.style.opacity = '0.5';
+
+        title.textContent = `Day ${todayPlan.day}：${decisionText}`;
+        content.innerHTML = `<ul class="exercise-list">${contentHtml}</ul>`;
+        
+        if(finalDecision === 'high') badge.style.backgroundColor = '#b91c1c';
+        else if(finalDecision === 'mod') badge.style.backgroundColor = '#c2410c';
+        else badge.style.backgroundColor = '#15803d';
+        badge.textContent = finalDecision.toUpperCase() + ' INTENSITY';
+
+        if (showDowngrade) {
+            alertBox.classList.remove('hidden');
+            alertBox.innerHTML = `<span>📉</span> <div><strong>調整原因：</strong>${downgradeText}</div>`;
+        } else {
+            alertBox.classList.add('hidden');
+        }
+
+        resultBox.dataset.intensity = finalDecision;
+    }
+
+    function advanceDay() {
+        const resultBox = document.getElementById('result-area');
+        const decision = resultBox.dataset.intensity;
+
+        if (decision === 'high') {
+            consecutiveHighDays++;
+            consecutiveRestDays = 0;
+            continuousTrainingDays++;
+            lastIntensity = 'high';
+        } else if (decision === 'mod' || decision === 'low') {
+            consecutiveHighDays = 0; 
+            consecutiveRestDays = 0;
+            continuousTrainingDays++;
+            lastIntensity = 'low';
+        } else { 
+            consecutiveHighDays = 0;
+            consecutiveRestDays++;
+            continuousTrainingDays = 0; 
+            lastIntensity = 'rest';
+        }
+
+        currentDayIndex = (currentDayIndex + 1) % 7;
+
+        document.getElementById('sim-day-display').innerHTML = `<span>📆</span> 第 ${currentDayIndex + 1} 天 (模擬中)`;
+        document.getElementById('stat-continuous').textContent = `${continuousTrainingDays} 天`;
+        document.getElementById('stat-high').textContent = `${consecutiveHighDays} 天`;
+        
+        if (continuousTrainingDays >= 9) document.getElementById('stat-continuous').classList.add('stat-alert');
+        else document.getElementById('stat-continuous').classList.remove('stat-alert');
+
+        if (consecutiveHighDays >= 2) document.getElementById('stat-high').classList.add('stat-alert');
+        else document.getElementById('stat-high').classList.remove('stat-alert');
+
+        resultBox.classList.add('hidden');
+        const inputArea = document.getElementById('input-area');
+        inputArea.style.pointerEvents = 'auto';
+        inputArea.style.opacity = '1';
+
+        document.getElementById('view-sim').scrollIntoView({ behavior: 'smooth' });
+    }
+</script>
+
+</body>
+</html>
